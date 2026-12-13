@@ -64,7 +64,8 @@ $configure = @(
     '-DWITH_INSTALL_PORTABLE=ON', '-DWITH_BAKU_LIB=ON', "-DBAKU_LIB_PATCH=$hash",
     '-DWITH_HEADLESS=ON', '-DWITH_CODEC_FFMPEG=ON', '-DWITH_AUDASPACE=ON', '-DWITH_CODEC_SNDFILE=ON',
     '-DWITH_PYTHON=ON', '-DWITH_PYTHON_INSTALL=ON', '-DWITH_CYCLES=ON',
-    '-DWITH_CYCLES_DEVICE_HIP=OFF', '-DWITH_CYCLES_DEVICE_ONEAPI=OFF', '-DWITH_XR_OPENXR=OFF',
+    '-DWITH_CYCLES_DEVICE_HIP=ON', '-DWITH_CYCLES_HIP_BINARIES=OFF', '-DWITH_CYCLES_DEVICE_HIPRT=OFF',
+    '-DWITH_CYCLES_DEVICE_ONEAPI=OFF', '-DWITH_XR_OPENXR=OFF',
     '-DWITH_SDL=OFF', '-DWITH_BLENDER_THUMBNAILER=OFF', '-DWITH_CPU_CHECK=OFF',
     '-DWITH_VULKAN_BACKEND=ON', '-DWITH_OPENGL_BACKEND=OFF',
     '-DWITH_CYCLES_DEVICE_CUDA=ON', '-DWITH_CYCLES_DEVICE_OPTIX=ON', '-DWITH_CYCLES_CUDA_BINARIES=OFF',
@@ -92,9 +93,8 @@ function Remove-Bundled($Dir, [string[]]$Names) {
         foreach ($pattern in $Names) { if ($_.Name -like $pattern) { return $true } }
     } | Remove-Item -Recurse -Force
 }
-# Blender installs every prebuilt OIDN backend. Match the Cycles devices enabled above:
-# HIP and oneAPI need driver runtimes which the Windows build does not use.
-Remove-Bundled $prefix @('OpenImageDenoise_device_hip.dll', 'OpenImageDenoise_device_sycl.dll')
+# Keep the CUDA and HIP denoisers. Only oneAPI is disabled on Windows.
+Remove-Bundled $prefix @('OpenImageDenoise_device_sycl.dll')
 Remove-Bundled "$data\python" @('bin')
 Remove-Bundled $python @('ensurepip','venv','pydoc_data')
 Remove-Bundled $site @(
@@ -106,8 +106,8 @@ Remove-Bundled $site @(
 )
 Remove-Bundled $addons @('rigify','hydra_storm','viewport_vr_preview','ui_translate','node_wrangler')
 
-# Keep the verified stock build for parity tests; install only its CUDA and OptiX kernels.
-$patterns = 'kernel_sm_*.cubin.zst','kernel_compute_*.ptx.zst','kernel_optix*.ptx.zst'
+# Use the stock CUDA, OptiX and HIP kernels without requiring GPU SDKs at build time.
+$patterns = 'kernel_sm_*.cubin.zst','kernel_compute_*.ptx.zst','kernel_optix*.ptx.zst','kernel_gfx*.fatbin.zst'
 $relative = '5.3/scripts/addons_core/cycles/lib'
 $portable = Location-Or $env:PORTABLE_BLENDER_DIR "$root\blender-portable"
 if (!$env:PORTABLE_BLENDER_DIR -and !(Test-Path "$portable/blender.exe")) {

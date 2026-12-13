@@ -22,9 +22,9 @@ cargo check --manifest-path tear/Cargo.toml --locked --all-targets
 headers, applies the Baku patch, and runs a Release Ninja install. Use `-ConfigureOnly`
 to stop before compilation. Use a clean source tree when the patch changes. To reuse a
 checkout, set `BLENDER_DIR`, `BLENDER_LIBDIR` or `BLENDER_BUILD_DIR`. The official Blender
-Windows zip supplies CUDA and OptiX kernels; `PORTABLE_BLENDER_DIR` can point at an
+Windows zip supplies CUDA, OptiX and HIP kernels; `PORTABLE_BLENDER_DIR` can point at an
 already verified Blender 5.3.0 distribution. Set `BA_STOCK_BLENDER` to its `blender.exe`
-for the stock comparison tests. Cycles CPU needs no NVIDIA driver.
+for the stock comparison tests. Cycles CPU needs no GPU driver.
 
 MSVC links `baku.lib`. During development use the PATH above so Cargo's test executables
 can load `baku.dll` and its dependencies. The release puts the DLLs next to `ba-daemon.exe`
@@ -33,6 +33,30 @@ and the data under `lib\5.3`, relative to the install, so it needs no build-time
 Sessions use native Windows AF_UNIX (Windows 10 1803 or later). Keep `BAKU_RUNTIME_DIR`
 (default `%USERPROFILE%\.baku`) on a private local drive. Winsock limits a socket path
 to 107 UTF-8 bytes. Use a short runtime directory if the path is too long.
+
+## Verify Cycles on AMD
+
+The Windows build uses the HIP runtime from the Radeon driver and the precompiled
+`kernel_gfx*.fatbin.zst` files from Blender. It needs no HIP SDK. HIP RT is disabled.
+On systems with multiple AMD GPUs, optionally set `$env:HIP_VISIBLE_DEVICES` to the
+desired HIP index before starting a new session. Device numbering varies by machine.
+
+Run this against the packaged build from its installation directory. The GPU override
+prevents a CPU fallback, and the device check distinguishes HIP from other GPU backends.
+
+```powershell
+$session = "hip-test-$PID"
+try {
+    $image = Join-Path $env:TEMP "$session.png"
+    $frame = .\bin\ba.exe --session $session render.frame --engine CYCLES --device GPU --samples 4 --width 320 --height 180 --path $image | ConvertFrom-Json
+    if ($LASTEXITCODE -or $frame.device -ne 'HIP' -or $frame.stats.is_blank -or !(Test-Path -LiteralPath $image)) {
+        throw "HIP render failed: $($frame | ConvertTo-Json -Depth 6)"
+    }
+    $frame | Select-Object device, engine, render_ms, path
+} finally {
+    .\bin\ba.exe --session $session session.shutdown
+}
+```
 
 ## Package and install
 
